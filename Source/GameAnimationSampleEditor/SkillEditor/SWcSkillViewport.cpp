@@ -5,7 +5,10 @@
 #include "Animation/AnimSingleNodeInstance.h"
 #include "Animation/Skeleton.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
+#include "Engine/SkeletalMeshSocket.h"
+#include "Engine/StaticMesh.h"
 #include "GameAnimationSample/HitSystem/AnimNotifyState_ShapeTrace.h"
 #include "SceneManagement.h"
 #include "Widgets/Input/SButton.h"
@@ -60,6 +63,8 @@ void SWcSkillViewport::DrawShapeTraces(FPrimitiveDrawInterface* PDI) const
 SWcSkillViewport::~SWcSkillViewport()
 {
 	FCoreUObjectDelegates::OnObjectPropertyChanged.Remove(AssetChangeHandle);
+	FCoreUObjectDelegates::OnObjectTransacted.Remove(PreviewTransactionHandle);
+	ClearPreviewAttachments();
 }
 
 void SWcSkillViewport::Construct(const FArguments& Args)
@@ -75,6 +80,7 @@ void SWcSkillViewport::Construct(const FArguments& Args)
 	Scene.AddComponent(Mesh, FTransform::Identity);
 	SEditorViewport::Construct(SEditorViewport::FArguments());
 	AssetChangeHandle = FCoreUObjectDelegates::OnObjectPropertyChanged.AddSP(this, &SWcSkillViewport::OnAssetChanged);
+	PreviewTransactionHandle = FCoreUObjectDelegates::OnObjectTransacted.AddSP(this, &SWcSkillViewport::OnPreviewObjectTransacted);
 	LoadMontage(MontageSource.Get(nullptr));
 }
 
@@ -126,8 +132,72 @@ bool SWcSkillViewport::PlayComboClip(UAnimMontage* Montage, float Rate, FName Se
 	return CanPlay() && bPlaying;
 }
 
+void SWcSkillViewport::OnPreviewObjectTransacted(UObject* Object, const FTransactionObjectEvent&)
+{
+	// 骨架树添加和删除预览资产只提交事务，不一定触发属性变更。
+	MarkAttachmentsDirty(Object);
+}
+
+void SWcSkillViewport::MarkAttachmentsDirty(UObject* Object)
+{
+	if (bAttachmentsDirty || !Object || !LoadedMontage.IsValid()) return;
+	const USkeletalMesh* Model = Mesh->GetSkeletalMeshAsset();
+	if (!Model) return;
+	if (Object->IsA<USkeletalMeshSocket>()) Object = Object->GetOuter();
+	bAttachmentsDirty = Object == Model || Object == Model->GetSkeleton() || Object == LoadedMontage->GetSkeleton();
+}
+
+void SWcSkillViewport::ClearPreviewAttachments()
+{
+	for (UStaticMeshComponent* Attachment : PreviewAttachments)
+	{
+		Scene.RemoveComponent(Attachment);
+		Attachment->DestroyComponent();
+	}
+	PreviewAttachments.Reset();
+	bAttachmentsDirty = false;
+}
+
+void SWcSkillViewport::RefreshPreviewAttachments()
+{
+	ClearPreviewAttachments();
+	const USkeletalMesh* Model = Mesh->GetSkeletalMeshAsset();
+	if (!Model || !LoadedMontage.IsValid()) return;
+
+	// 与骨架树一致，读取网格和骨架两处配置。同一资源可挂在不同插槽上。
+	auto AddAttachments = [this](const FPreviewAssetAttachContainer& Assets)
+	{
+		for (int32 Index = 0; Index < Assets.Num(); ++Index)
+		{
+			const FPreviewAttachedObjectPair& Pair = Assets[Index];
+			const FName Socket = Pair.AttachedTo;
+			if (!Socket.IsNone() && !Mesh->DoesSocketExist(Socket)) continue;
+			UStaticMesh* Asset = Cast<UStaticMesh>(Pair.GetAttachedObject());
+			if (!IsValid(Asset) || PreviewAttachments.ContainsByPredicate([Asset, Socket](const UStaticMeshComponent* Item)
+				{ return Item->GetStaticMesh() == Asset && Item->GetAttachSocketName() == Socket; })) continue;
+
+			auto* Attachment = NewObject<UStaticMeshComponent>(GetTransientPackage(), NAME_None, RF_Transient);
+			Attachment->SetMobility(EComponentMobility::Movable);
+			Attachment->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			Attachment->SetGenerateOverlapEvents(false);
+			Attachment->SetStaticMesh(Asset);
+			Attachment->SetupAttachment(Mesh, Socket);
+			Scene.AddComponent(Attachment, FTransform::Identity);
+			PreviewAttachments.Add(Attachment);
+		}
+	};
+	AddAttachments(Model->GetPreviewAttachedAssetContainer());
+	const USkeleton* Skeleton = LoadedMontage->GetSkeleton();
+	if (Skeleton) AddAttachments(Skeleton->PreviewAttachedAssetContainer);
+	if (const USkeleton* ModelSkeleton = Model->GetSkeleton(); ModelSkeleton && ModelSkeleton != Skeleton)
+	{
+		AddAttachments(ModelSkeleton->PreviewAttachedAssetContainer);
+	}
+}
+
 void SWcSkillViewport::LoadMontage(UAnimMontage* Montage)
 {
+	ClearPreviewAttachments();
 	bPlaying = false;
 	Position = 0.f;
 	LoadedMontage = Montage;
@@ -179,6 +249,7 @@ void SWcSkillViewport::LoadMontage(UAnimMontage* Montage)
 	Message = FText::GetEmpty();
 	// 两种模式都从姿势剥离根运动，位移模式只在组件上应用一次。
 	Instance->SetRootMotionMode(ERootMotionMode::IgnoreRootMotion);
+	RefreshPreviewAttachments();
 	RefreshRootMotion();
 	Seek(EffectiveRate() < 0.f ? Duration() : ClipStart);
 	// 自动取景只在视口第一次成功装载模型时执行，换招和重播保留用户镜头。
@@ -212,11 +283,13 @@ void SWcSkillViewport::Seek(float Time)
 	Mesh->TickAnimation(0.f, false);
 	Mesh->RefreshBoneTransforms();
 	if (Transition) SampleTransition();
+	// 手动采样不推进预览世界，混合完成后同步挂件到最终姿势。
+	if (!PreviewAttachments.IsEmpty()) Mesh->UpdateChildTransforms(EUpdateTransformFlags::OnlyUpdateIfUsingSocket);
 	Mesh->UpdateBounds();
 	Mesh->MarkRenderTransformDirty();
 	Mesh->MarkRenderDynamicDataDirty();
-	// 图表平移期间 Slate 会限流实时视口。仅为更新过姿势的连招视口请求重绘。
-	if (ComboTitle.IsSet() && !FSlateThrottleManager::Get().IsAllowingExpensiveTasks())
+	// 拖动定位会暂停播放，不能依赖下一帧播放来刷新姿势。只请求本视口重绘。
+	if (!bPlaying || !Client->IsRealtime() || !FSlateThrottleManager::Get().IsAllowingExpensiveTasks())
 	{
 		Client->Invalidate(false, false);
 	}
@@ -233,6 +306,11 @@ void SWcSkillViewport::Tick(const FGeometry& Geometry, double CurrentTime, float
 		return;
 	}
 	if (Transition && (!Transition->Target.IsValid() || !CanPlay())) EndTransition();
+	if (bAttachmentsDirty)
+	{
+		RefreshPreviewAttachments();
+		Client->Invalidate(false, false);
+	}
 	if (bMotionDirty) RefreshChangedAssets();
 	else if (Position > Duration()) Seek(Duration());
 	Advance(DeltaTime);
@@ -368,6 +446,7 @@ TSharedRef<SWidget> SWcSkillViewport::MakePlaybackControls()
 		+ SHorizontalBox::Slot().FillWidth(1).Padding(12, 0).VAlign(VAlign_Center)
 		[
 			SNew(SSlider).IsEnabled(this, &SWcSkillViewport::CanPlay)
+			.PreventThrottling(true)
 			.Value_Lambda([this] { return Duration() > 0.f ? Position / Duration() : 0.f; })
 			.OnValueChanged_Lambda([this](float Value) { ScrubTo(Value * Duration()); })
 		]

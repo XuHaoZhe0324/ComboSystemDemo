@@ -5,6 +5,8 @@
 
 class UAnimMontage;
 class USkeletalMeshComponent;
+class UStaticMeshComponent;
+class FTransactionObjectEvent;
 
 // 时间轴使用实际播放秒数，采样时才换算为两段蒙太奇各自的本地时间。
 struct FWcTransitionPreview
@@ -70,6 +72,10 @@ protected:
 private:
 	friend class FWcSkillViewportClient;
 	void OnAssetChanged(UObject* Object, FPropertyChangedEvent& Change);
+	void OnPreviewObjectTransacted(UObject* Object, const FTransactionObjectEvent& Event);
+	void MarkAttachmentsDirty(UObject* Object);
+	void RefreshPreviewAttachments();
+	void ClearPreviewAttachments();
 	void RefreshRootMotion();
 	FTransform ExtractMotion(float Time) const;
 	void ApplyMotion();
@@ -97,6 +103,9 @@ private:
 
 	FAdvancedPreviewScene Scene{FPreviewScene::ConstructionValues().SetCreatePhysicsScene(false)};
 	USkeletalMeshComponent* Mesh = nullptr;
+	TArray<UStaticMeshComponent*> PreviewAttachments;
+	bool bAttachmentsDirty = false;
+	FDelegateHandle PreviewTransactionHandle;
 	TAttribute<UAnimMontage*> MontageSource;
 	TAttribute<float> PlayRate;
 	TAttribute<FText> ComboTitle;

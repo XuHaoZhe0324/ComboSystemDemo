@@ -302,14 +302,14 @@ FReply SWcSkillTimeline::OnMouseButtonDown(const FGeometry& Geometry, const FPoi
 				else if (FMath::Abs(Time - Original.End) <= Edge) Drag = EDrag::End;
 			}
 			Viewport.Pin()->ScrubTo(Drag == EDrag::End ? Original.End : Original.Start);
-			return FReply::Handled().SetUserFocus(SharedThis(this)).CaptureMouse(SharedThis(this));
+			return FReply::Handled().SetUserFocus(SharedThis(this)).CaptureMouse(SharedThis(this)).PreventThrottling();
 		}
 	}
 	if (Event.GetEffectingButton() != EKeys::LeftMouseButton || Point.X < LabelWidth) return FReply::Unhandled();
 	Select(FGuid());
 	Drag = EDrag::Scrub;
 	Scrub(Point.X, Geometry.GetLocalSize().X);
-	return FReply::Handled().SetUserFocus(SharedThis(this)).CaptureMouse(SharedThis(this));
+	return FReply::Handled().SetUserFocus(SharedThis(this)).CaptureMouse(SharedThis(this)).PreventThrottling();
 }
 
 FReply SWcSkillTimeline::OnMouseButtonUp(const FGeometry& Geometry, const FPointerEvent& Event)

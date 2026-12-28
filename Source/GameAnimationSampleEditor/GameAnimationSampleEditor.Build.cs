@@ -7,6 +7,8 @@ public class GameAnimationSampleEditor : ModuleRules
 	public GameAnimationSampleEditor(ReadOnlyTargetRules Target) : base(Target)
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
+		// 动画蓝图在编辑器中引用图节点，烘焙后仅保留运行时 FAnimNode。
+		OverridePackageType = PackageOverrideType.GameUncookedOnly;
 
 		PublicDependencyModuleNames.AddRange(new string[]
 		{
@@ -20,6 +22,8 @@ public class GameAnimationSampleEditor : ModuleRules
 		{
 			"ApplicationCore",
 			"AdvancedPreviewScene",
+			"AnimGraph",
+			"BlueprintGraph",
 			"ContentBrowser",
 			"ClassViewer",
 			"AssetTools",

@@ -15,6 +15,7 @@
 
 void SWcSkillViewport::OnAssetChanged(UObject* Object, FPropertyChangedEvent&)
 {
+	MarkAttachmentsDirty(Object);
 	const UAnimMontage* Montage = LoadedMontage.Get();
 	if (!Montage || bMotionDirty) return;
 	if (Object == Montage || (Transition && Object == Transition->Target.Get()))

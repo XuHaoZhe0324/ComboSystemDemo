@@ -24,6 +24,10 @@
 	],
 	"Plugins": [
 		{
+			"Name": "EngineCameras",
+			"Enabled": true
+		},
+		{
 			"Name": "Niagara",
 			"Enabled": true
 		},

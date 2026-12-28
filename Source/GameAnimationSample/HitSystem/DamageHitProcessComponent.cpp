@@ -6,6 +6,8 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
+#include "GameAnimationSample/Camera/WcCameraManager.h"
+#include "GameFramework/PlayerController.h"
 #include "GameAnimationSample/Data/DataTableManager.h"
 #include "GameAnimationSample/Character/WcCharacter.h"
 #include "GameAnimationSample/Data/CharacterAnimationConfig.h"
@@ -98,6 +100,12 @@ UDamageHitProcessComponent::FResolution UDamageHitProcessComponent::ResolveHit(A
 	}
 
 	OnHitReaction.Broadcast(Context);
+	AWcCharacter* WcAttacker = Cast<AWcCharacter>(Context.Attacker);
+	if (IsValid(WcAttacker) && WcAttacker != WcTarget && IsValid(WcAttacker->DamageHitProcessComponent))
+	{
+		WcAttacker->DamageHitProcessComponent->OnAttackHit.Broadcast(Context);
+	}
+
 	const float Applied = IsValid(Target) && IsValid(Calculator) ? Calculator->ResolveDamage(Context) : 0.f;
 
 	if (Applied > 0.f && IsValid(this) && IsValid(WcTarget) &&
@@ -211,6 +219,23 @@ void UDamageHitProcessComponent::PlayHitEffects(const FHitEffectTableRow& Effect
 {
 	const AWcCharacter* Character = Cast<AWcCharacter>(GetOwner());
 	if (!IsValid(Character)) return;
+
+	if (!Effect.HitCameraShakes.IsEmpty())
+	{
+		const UGameInstance* GameInstance = Character->GetGameInstance();
+		const APlayerController* PC = GameInstance ? GameInstance->GetFirstLocalPlayerController(GetWorld()) : nullptr;
+		AWcCameraManager* Camera = IsValid(PC) ? Cast<AWcCameraManager>(PC->PlayerCameraManager) : nullptr;
+		if (IsValid(Camera))
+		{
+			for (const FHitCameraShakeEntry& Entry : Effect.HitCameraShakes)
+			{
+				if (Entry.CanPlay())
+				{
+					Camera->PlayCameraShakeOverride(Entry.ShakeClass, Entry.Overrides);
+				}
+			}
+		}
+	}
 
 	if (IsValid(Character->VFXComponent))
 	{

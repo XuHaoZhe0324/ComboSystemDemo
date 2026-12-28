@@ -10,6 +10,7 @@
 #include "GameAnimationSample/HitSystem/DamageShapeComponent.h"
 #include "GameAnimationSample/HitSystem/BackForceComponent.h"
 #include "GameAnimationSample/HitSystem/DamageHitProcessComponent.h"
+#include "GameAnimationSample/HitSystem/WcBoneHitReactionComponent.h"
 #include "GameAnimationSample/HitSystem/DamageCalculateComponent.h"
 #include "GameAnimationSample/VFX/CharacterVFXComponent.h"
 #include "GameAnimationSample/SFX/CharacterSFXComponent.h"
@@ -24,6 +25,7 @@ AWcCharacter::AWcCharacter()
 	VFXComponent = CreateDefaultSubobject<UCharacterVFXComponent>("VFXComponent");
 	SFXComponent = CreateDefaultSubobject<UCharacterSFXComponent>("SFXComponent");
 	DamageHitProcessComponent = CreateDefaultSubobject<UDamageHitProcessComponent>("DamageHitProcessComponent");
+	BoneHitReactionComponent = CreateDefaultSubobject<UWcBoneHitReactionComponent>("BoneHitReactionComponent");
 	DamageCaculateComponent = CreateDefaultSubobject<UDamageCalculateComponent>("DamageCaculateComponent");
 	ASCComponent = CreateDefaultSubobject<UWcAscComponent>("ASCComponent");
 	AttributeSet = CreateDefaultSubobject<UWcAttributeSet>("AttributeSet");
