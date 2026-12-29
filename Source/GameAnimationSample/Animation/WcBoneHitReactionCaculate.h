@@ -12,9 +12,21 @@ using FWcBoneHitRotations = TMap<FName, FVector>;
 class GAMEANIMATIONSAMPLE_API FWcBoneHitReactionCaculate
 {
 public:
+#if WITH_EDITOR
+	/** Optional per-joint measurements for the configuration preview. */
+	struct FJointDebug
+	{
+		FVector Lever;
+		FVector Axis;
+	};
+#endif
 	static FVector GetAttackDirection(const FDamageHitContext& Context, const AActor& Target);
 	void AddHit(const USkeletalMeshComponent& Mesh, const UWcBoneHitReactionConfig& Config,
-		FName Bone, const FVector& Point, const FVector& Direction, EHitImpact Impact, double Time);
+		FName Bone, const FVector& Point, const FVector& Direction, EHitImpact Impact, double Time
+#if WITH_EDITOR
+		, TMap<FName, FJointDebug>* DebugJoints = nullptr
+#endif
+	);
 	void Sample(double Time, float MaxBoneAngle, FWcBoneHitRotations& OutRotations);
 	void Reset() { Impulses.Reset(); }
 

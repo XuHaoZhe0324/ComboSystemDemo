@@ -17,7 +17,11 @@ FVector FWcBoneHitReactionCaculate::GetAttackDirection(const FDamageHitContext& 
 }
 
 void FWcBoneHitReactionCaculate::AddHit(const USkeletalMeshComponent& Mesh, const UWcBoneHitReactionConfig& Config,
-	FName Bone, const FVector& Point, const FVector& Direction, EHitImpact Impact, double Time)
+	FName Bone, const FVector& Point, const FVector& Direction, EHitImpact Impact, double Time
+#if WITH_EDITOR
+	, TMap<FName, FJointDebug>* DebugJoints
+#endif
+)
 {
 	const float Scale = Config.ImpactScales.FindRef(Impact);
 	if (Scale <= 0.f || Direction.IsNearlyZero() || Mesh.GetBoneIndex(Bone) == INDEX_NONE)
@@ -49,6 +53,9 @@ void FWcBoneHitReactionCaculate::AddHit(const USkeletalMeshComponent& Mesh, cons
 		const FVector Lever = (Point - Mesh.GetBoneLocation(Link.Bone)).GetClampedToMaxSize(25.0);
 		const FVector Torque = FVector::CrossProduct(Lever, Force) / 25.0;
 		const FVector Axis = Mesh.GetComponentTransform().InverseTransformVectorNoScale((Bend + Torque * .65).GetSafeNormal());
+#if WITH_EDITOR
+		if (DebugJoints) DebugJoints->Add(Link.Bone, FJointDebug{Lever, Axis});
+#endif
 		Impulses.Add({Link.Bone, Axis * (Angle * Link.Weight), Time + Link.Delay, Region->RecoveryTime});
 	}
 }

@@ -2,6 +2,11 @@
 
 UWcBoneHitReactionConfig::UWcBoneHitReactionConfig()
 {
+#if WITH_EDITORONLY_DATA
+	PreviewMesh = FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Meshes/SKM_UEFN_Mannequin.SKM_UEFN_Mannequin"));
+	PreviewAnimation = FSoftObjectPath(TEXT("/Game/Characters/UEFN_Mannequin/Animations/Idle/M_Neutral_Stand_Idle_Loop.M_Neutral_Stand_Idle_Loop"));
+#endif
+
 	ImpactScales = {{EHitImpact::Light, 0.65f}, {EHitImpact::Medium, 1.f}, {EHitImpact::Heavy, 1.35f}};
 
 	Regions = {

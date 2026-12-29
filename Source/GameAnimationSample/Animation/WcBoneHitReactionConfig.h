@@ -5,6 +5,9 @@
 #include "GameAnimationSample/HitSystem/DamageHitTypes.h"
 #include "WcBoneHitReactionConfig.generated.h"
 
+class UAnimSequence;
+class USkeletalMesh;
+
 USTRUCT(BlueprintType)
 struct GAMEANIMATIONSAMPLE_API FWcBoneHitLink
 {
@@ -58,4 +61,18 @@ public:
 	/** 连续受击时，单根骨骼叠加旋转的上限。 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Reaction", meta=(ClampMin="0", ClampMax="90", Units="deg"))
 	float MaxBoneAngle = 15.f;
+
+#if WITH_EDITORONLY_DATA
+	/** 仅用于受击配置编辑器。清空后使用默认人偶。 */
+	UPROPERTY(EditAnywhere, Category="Preview", meta=(DisplayName="预览模型"))
+	TSoftObjectPtr<USkeletalMesh> PreviewMesh;
+
+	/** 清空或骨架不兼容时使用模型的参考姿势。 */
+	UPROPERTY(EditAnywhere, Category="Preview", meta=(DisplayName="基础动画"))
+	TSoftObjectPtr<UAnimSequence> PreviewAnimation;
+
+	/** 基础动画采样时间，独立于受击时间轴。 */
+	UPROPERTY(EditAnywhere, Category="Preview", meta=(DisplayName="采样时间", ClampMin="0", Units="s"))
+	float PreviewTime = 0.f;
+#endif
 };

@@ -4,6 +4,7 @@
 #include "Modules/ModuleManager.h"
 
 #include "AssetToolsModule.h"
+#include "BoneHitReactionEditor/BoneHitReactionAssetEditor.h"
 #include "ComboSkillEditor/AssetTypeActions_ComboSystemAsset.h"
 #include "ComboSkillEditor/ComboSystemGraphNodeDetailCustomization.h"
 #include "ComboSkillEditor/ComboSystemGraphNodeFactory.h"
@@ -29,6 +30,7 @@ public:
 		ComboAssetCategory = AssetTools.RegisterAdvancedAssetCategory(TEXT("GameAnimationSample"), NSLOCTEXT("ComboSystem", "AssetCategory", "Game Animation Sample"));
 
 		RegisterAssetTypeAction(AssetTools, MakeShared<FAssetTypeActions_ComboSystemAsset>(ComboAssetCategory));
+		RegisterAssetTypeAction(AssetTools, MakeBoneHitReactionAssetActions(ComboAssetCategory));
 		GraphNodeFactory = MakeShared<FComboSystemGraphNodeFactory>();
 		FEdGraphUtilities::RegisterVisualNodeFactory(GraphNodeFactory);
 
