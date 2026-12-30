@@ -12,6 +12,7 @@ public:
 	SLATE_BEGIN_ARGS(SBoneHitTree) {}
 		SLATE_EVENT(FSelectionEvent, OnHighlight)
 		SLATE_EVENT(FNameEvent, OnPreview)
+		SLATE_EVENT(FOnContextMenuOpening, OnContextMenuOpening)
 	SLATE_END_ARGS()
 	void Construct(const FArguments& Args);
 	void SetModel(USkeletalMesh* InModel);

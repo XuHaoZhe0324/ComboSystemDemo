@@ -28,6 +28,12 @@ private:
 	TSharedRef<SWidget> SkeletonPanel();
 	void PreviewBone(FName Name);
 	void AddSelectedBones(bool bLink);
+	bool CanEditInheritance() const;
+	enum class EChannel { Rotation, Position, Both };
+	TSharedRef<SWidget> InheritanceRow(EChannel Channel);
+	TOptional<float> SelectedWeight(EChannel Channel = EChannel::Rotation) const;
+	void SetInheritance(TOptional<float> Weight, EChannel Channel = EChannel::Rotation);
+	TSharedPtr<SWidget> InheritanceMenu();
 	bool CanAddName(FName Name, bool bLink) const;
 	bool CanAddBone(bool bLink) const;
 	void UpdateMissingBones();
