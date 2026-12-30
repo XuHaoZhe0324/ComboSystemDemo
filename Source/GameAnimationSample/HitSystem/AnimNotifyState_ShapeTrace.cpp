@@ -4,17 +4,17 @@
 #include "Animation/AnimSingleNodeInstance.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/World.h"
-#include "GameFramework/Actor.h"
+#include "GameAnimationSample/Character/WcCharacter.h"
 #include "GameAnimationSample/Data/DataTableManager.h"
 
 UDamageShapeComponent* UAnimNotifyState_ShapeTrace::FindTraceManager(USkeletalMeshComponent* Mesh)
 {
-	AActor* Owner = IsValid(Mesh) ? Mesh->GetOwner() : nullptr;
+	AWcCharacter* Owner = IsValid(Mesh) ? Cast<AWcCharacter>(Mesh->GetOwner()) : nullptr;
 	if (!IsValid(Owner) || !Owner->HasAuthority() || !Mesh->GetWorld() || !Mesh->GetWorld()->IsGameWorld())
 	{
 		return nullptr;
 	}
-	return Owner->FindComponentByClass<UDamageShapeComponent>();
+	return IsValid(Owner->DamageShapeComponent) ? Owner->DamageShapeComponent.Get() : nullptr;
 }
 
 UAnimNotifyState_ShapeTrace::UAnimNotifyState_ShapeTrace()
@@ -44,7 +44,7 @@ void UAnimNotifyState_ShapeTrace::NotifyBegin(USkeletalMeshComponent* MeshComp, 
 	Super::NotifyBegin(MeshComp, Animation, TotalDuration, EventReference);
 	if (auto* Manager = FindTraceManager(MeshComp))
 	{
-		Manager->BeginShapeTrace({MeshComp, this, EventReference.GetNotifyInstanceID()}, Shapes, HitEffectId, BaseDamage);
+		Manager->BeginShapeTrace({MeshComp, this, EventReference.GetNotifyInstanceID()}, HitEffectId, BaseDamage, HitRefreshInterval);
 	}
 }
 
@@ -53,7 +53,7 @@ void UAnimNotifyState_ShapeTrace::NotifyTick(USkeletalMeshComponent* MeshComp, U
 	Super::NotifyTick(MeshComp, Animation, FrameDeltaTime, EventReference);
 	if (auto* Manager = FindTraceManager(MeshComp))
 	{
-		Manager->UpdateShapeTrace({MeshComp, this, EventReference.GetNotifyInstanceID()}, Shapes);
+		Manager->UpdateShapeTrace({MeshComp, this, EventReference.GetNotifyInstanceID()}, Shapes, FrameDeltaTime);
 	}
 }
 

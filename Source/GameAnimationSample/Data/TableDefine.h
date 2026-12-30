@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Engine/DataTable.h"
+#include "GameAnimationSample/Camera/CameraShake/WcCameraShakeTypes.h"
 #include "GameAnimationSample/Camera/FocusTypes.h"
 #include "GameAnimationSample/HitSystem/BackForceComponent.h"
 #include "GameAnimationSample/HitSystem/DamageHitTypes.h"
@@ -13,6 +14,7 @@ class UCharacterAnimationConfig;
 class UNiagaraSystem;
 class USkeletalMesh;
 class USoundBase;
+class UWcCameraShake;
 
 UENUM(BlueprintType)
 enum class EGameTable : uint8
@@ -62,6 +64,20 @@ struct GAMEANIMATIONSAMPLE_API FHitSFXEntry
 	bool CanPlay() const;
 };
 
+USTRUCT(BlueprintType, meta=(DisplayName="命中震屏配置"))
+struct GAMEANIMATIONSAMPLE_API FHitCameraShakeEntry
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Hit", meta=(DisplayName="震屏类"))
+	TSubclassOf<UWcCameraShake> ShakeClass;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Hit", meta=(DisplayName="震屏覆盖参数"))
+	FWcCameraShakeOverride Overrides;
+
+	bool CanPlay() const;
+};
+
 USTRUCT(BlueprintType)
 struct GAMEANIMATIONSAMPLE_API FHitEffectTableRow : public FTableRowBase
 {
@@ -85,6 +101,10 @@ struct GAMEANIMATIONSAMPLE_API FHitEffectTableRow : public FTableRowBase
 	/** 命中时在命中点同时播放所有有效音效，留空时不播放。 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Hit", meta=(DisplayName="命中音效", TitleProperty="Sound"))
 	TArray<FHitSFXEntry> HitSFXs;
+
+	/** 本地玩家控制器的相机播放所有有效项，留空时不震屏。 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Hit", meta=(DisplayName="命中震屏", TitleProperty="ShakeClass"))
+	TArray<FHitCameraShakeEntry> HitCameraShakes;
 
 	/** 留空时不触发时缓。命中通过判定后生效，包括伤害被完全吸收和致命命中。 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Hit", meta=(DisplayName="命中时缓", TitleProperty="Target"))

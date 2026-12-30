@@ -36,8 +36,13 @@ public:
 	UFUNCTION(BlueprintNativeEvent, Category="Hit")
 	bool PrepareHit(UPARAM(ref) FDamageHitContext& Context);
 
+	/** 受击者在命中判定通过后、伤害结算前广播。 */
 	UPROPERTY(BlueprintAssignable, Category="Hit")
 	FOnDamageHitReaction OnHitReaction;
+
+	/** 攻击者在命中目标时广播，目标可从 InContext.Hit 获取。伤害被完全吸收时也会触发。 */
+	UPROPERTY(BlueprintAssignable, Category="Hit")
+	FOnDamageHitReaction OnAttackHit;
 
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category="Hit")
 	float ProcessHit(FDamageHitContext Context);

@@ -65,8 +65,8 @@ public:
 
 	// The notify owns configuration only. Each playback on each mesh has its own window.
 	using FWindowKey = TTuple<TWeakObjectPtr<USkeletalMeshComponent>, TWeakObjectPtr<UObject>, int32>;
-	void BeginShapeTrace(const FWindowKey& Key, const TArray<FDamageTraceBody>& Shapes, FName HitEffectId, float InlineDamage);
-	void UpdateShapeTrace(const FWindowKey& Key, const TArray<FDamageTraceBody>& Shapes);
+	void BeginShapeTrace(const FWindowKey& Key, FName HitEffectId, float InlineDamage, float HitRefreshInterval = 0.f);
+	void UpdateShapeTrace(const FWindowKey& Key, const TArray<FDamageTraceBody>& Shapes, float FrameDeltaTime);
 	void EndShapeTrace(const FWindowKey& Key);
 
 #if WITH_EDITOR
@@ -87,6 +87,8 @@ private:
 	{
 		FName HitEffectId = NAME_None;
 		float InlineDamage = 0.f;
+		float HitRefreshInterval = 0.f;
+		double HitRefreshElapsed = 0.0;
 		TSet<TWeakObjectPtr<AActor>> HitActors;
 		TArray<TOptional<FVector>> Previous;
 	};

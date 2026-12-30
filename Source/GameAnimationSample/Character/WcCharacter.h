@@ -49,6 +49,9 @@ public:
 	TObjectPtr<class UDamageHitProcessComponent> DamageHitProcessComponent;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Combat")
+	TObjectPtr<class UWcBoneHitReactionComponent> BoneHitReactionComponent;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Combat")
 	TObjectPtr<class UBackForceComponent> BackForceComponent;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="VFX")

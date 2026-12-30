@@ -16,6 +16,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="ShapeTrace", meta=(TitleProperty="{Shape} | {SocketName}"))
 	TArray<FDamageTraceBody> Shapes;
 
+	/** 从首次检测开始计时，每隔指定秒数清空已命中列表。0 表示整个窗口对每个目标只命中一次。 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="ShapeTrace", meta=(DisplayName="命中刷新间隔", ClampMin="0", Units="s"))
+	float HitRefreshInterval = 0.f;
+
 	// None keeps the original inline damage and light impact.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="ShapeTrace", meta=(GetOptions="GetHitEffectIds"))
 	FName HitEffectId = NAME_None;

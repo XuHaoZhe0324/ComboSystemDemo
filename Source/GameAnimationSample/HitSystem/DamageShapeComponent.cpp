@@ -1,10 +1,12 @@
 #include "DamageShapeComponent.h"
 
 #include "CollisionShape.h"
+#include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "DamageHitProcessComponent.h"
 #include "DrawDebugHelpers.h"
 #include "Engine/World.h"
+#include "GameAnimationSample/Character/WcCharacter.h"
 #if WITH_EDITOR
 #include "PrimitiveDrawingUtils.h"
 #endif
@@ -50,7 +52,7 @@ UDamageShapeComponent::UDamageShapeComponent()
 	ObjectTypes.Add(UEngineTypes::ConvertToObjectType(ECC_Pawn));
 }
 
-void UDamageShapeComponent::BeginShapeTrace(const FWindowKey& Key, const TArray<FDamageTraceBody>& Shapes, FName HitEffectId, float InlineDamage)
+void UDamageShapeComponent::BeginShapeTrace(const FWindowKey& Key, FName HitEffectId, float InlineDamage, float HitRefreshInterval)
 {
 	for (auto It = Windows.CreateIterator(); It; ++It)
 	{
@@ -62,11 +64,11 @@ void UDamageShapeComponent::BeginShapeTrace(const FWindowKey& Key, const TArray<
 	auto Window = MakeShared<FWindow>();
 	Window->HitEffectId = HitEffectId;
 	Window->InlineDamage = InlineDamage;
+	Window->HitRefreshInterval = HitRefreshInterval;
 	Windows.Add(Key, Window);
-	UpdateShapeTrace(Key, Shapes);
 }
 
-void UDamageShapeComponent::UpdateShapeTrace(const FWindowKey& Key, const TArray<FDamageTraceBody>& Shapes)
+void UDamageShapeComponent::UpdateShapeTrace(const FWindowKey& Key, const TArray<FDamageTraceBody>& Shapes, float FrameDeltaTime)
 {
 	USkeletalMeshComponent* Mesh = Key.Get<0>().Get();
 	AActor* OwnerActor = GetOwner();
@@ -82,6 +84,22 @@ void UDamageShapeComponent::UpdateShapeTrace(const FWindowKey& Key, const TArray
 	{
 		return;
 	}
+
+	// 首次 Tick 只建立扫掠起点并检测命中，后续 Tick 才累计两次检测之间的时间。
+	const double Interval = Window->HitRefreshInterval;
+	if (Interval > 0.0 && FrameDeltaTime > 0.f && !Window->Previous.IsEmpty())
+	{
+		Window->HitRefreshElapsed += FrameDeltaTime;
+		// 容忍 float 帧时长累加的舍入误差，避免恰好到达间隔时延后一帧。
+		const double Periods = FMath::FloorToDouble(Window->HitRefreshElapsed / Interval + 1.e-6);
+		if (Periods >= 1.0)
+		{
+			// 保留余量，跨过多个间隔时也只检测一次，不补算历史伤害。
+			Window->HitRefreshElapsed = FMath::Max(0.0, Window->HitRefreshElapsed - Periods * Interval);
+			Window->HitActors.Reset();
+		}
+	}
+
 	Window->Previous.SetNum(Shapes.Num());
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(DamageShape), false, OwnerActor);
 	Params.bFindInitialOverlaps = true;
@@ -122,24 +140,24 @@ void UDamageShapeComponent::UpdateShapeTrace(const FWindowKey& Key, const TArray
 #endif
 		for (const FHitResult& Result : Hits)
 		{
-			AActor* Target = Result.GetActor();
-			if (!IsValid(Target) || Window->HitActors.Contains(Target))
+			AWcCharacter* Target = Cast<AWcCharacter>(Result.GetActor());
+			// 移动胶囊不参与伤害判定，避免先占用命中名额而丢失后续 Mesh 的骨骼信息。
+			if (!IsValid(Target) || Result.GetComponent() == Target->GetCapsuleComponent() ||
+				Window->HitActors.Contains(Target) || !IsValid(Target->DamageHitProcessComponent))
 			{
 				continue;
 			}
-			if (auto* Processor = Target->FindComponentByClass<UDamageHitProcessComponent>())
+
+			Window->HitActors.Add(Target);
+			FDamageHitContext Context;
+			Context.Attacker = OwnerActor;
+			Context.Hit = Result;
+			Context.HitEffectId = Window->HitEffectId;
+			Context.BaseDamage = Window->InlineDamage;
+			Target->DamageHitProcessComponent->ProcessHit(Context);
+			if (!IsValid(this) || !IsValid(Mesh) || !IsValid(OwnerActor) || Windows.FindRef(Key) != Window)
 			{
-				Window->HitActors.Add(Target);
-				FDamageHitContext Context;
-				Context.Attacker = OwnerActor;
-				Context.Hit = Result;
-				Context.HitEffectId = Window->HitEffectId;
-				Context.BaseDamage = Window->InlineDamage;
-				Processor->ProcessHit(Context);
-				if (!IsValid(this) || !IsValid(Mesh) || !IsValid(OwnerActor) || Windows.FindRef(Key) != Window)
-				{
-					return;
-				}
+				return;
 			}
 		}
 	}
