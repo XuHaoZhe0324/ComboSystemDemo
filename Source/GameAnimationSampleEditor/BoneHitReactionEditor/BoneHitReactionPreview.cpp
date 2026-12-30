@@ -32,14 +32,14 @@ void FWcBoneHitPreview::Build(const USkeletalMeshComponent& Source, const UWcBon
 	const auto& Region = Config.Regions[Index];
 	if (HitBone.IsNone() || Source.GetBoneIndex(HitBone) == INDEX_NONE)
 	{
-		Warning = TEXT("请在 Hit Bones 中指定模型上存在的骨骼");
+		Warning = TEXT("请在「命中骨骼」中指定模型上存在的骨骼");
 		return;
 	}
 	const int32 Match = FindRegion(Source.GetSkeletalMeshAsset(), Config, HitBone);
 	if (Match != Index)
 	{
 		Warning = Match == INDEX_NONE ? TEXT("该骨骼及其父级未配置命中部位")
-			: FString::Printf(TEXT("命中骨骼重复，运行时优先使用 Regions [%d]"), Match);
+			: FString::Printf(TEXT("命中骨骼重复，运行时优先使用受击部位 [%d]"), Match);
 		return;
 	}
 
@@ -52,6 +52,16 @@ void FWcBoneHitPreview::Build(const USkeletalMeshComponent& Source, const UWcBon
 		Row.Bone = Link.Bone;
 		Row.bMissing = Source.GetBoneIndex(Link.Bone) == INDEX_NONE;
 	}
+	for (const auto& Rule : Region.InheritanceOverrides)
+	{
+		auto* Row = Readings.FindByPredicate([&](const auto& R) { return R.Bone == Rule.Bone; });
+		if (!Row) Row = &Readings.AddDefaulted_GetRef();
+		Row->Bone = Rule.Bone;
+		Row->bOverride = true;
+		Row->bMissing = Source.GetBoneIndex(Rule.Bone) == INDEX_NONE;
+		Row->InheritWeight = Region.GetInheritWeight(Rule.Bone);
+		Row->PositionWeight = Region.GetInheritWeight(Rule.Bone, true);
+	}
 
 	// Measure the runtime response, including coincident links. Sample each link's own
 	// interval so long delays cannot hide a short response. No duplicate spring equation.
@@ -59,13 +69,13 @@ void FWcBoneHitPreview::Build(const USkeletalMeshComponent& Source, const UWcBon
 	auto Measure = [&](double Time)
 	{
 		auto Copy = Hit;
-		Copy.Sample(Time, 90.f, Raw);
+		Copy.Sample(Time, 90.f, Raw, true);
 		Copy = Hit;
-		Copy.Sample(Time, Limit, Clamped);
+		Copy.Sample(Time, Limit, Clamped, true);
 		for (auto& Row : Readings)
 		{
-			const double Angle = FMath::RadiansToDegrees(Clamped.FindRef(Row.Bone, FVector::ZeroVector).Size());
-			Row.bLimited |= FMath::RadiansToDegrees(Raw.FindRef(Row.Bone, FVector::ZeroVector).Size()) > Angle + 1.e-4;
+			const double Angle = FMath::RadiansToDegrees(Clamped.Direct.FindRef(Row.Bone, FVector::ZeroVector).Size());
+			Row.bLimited |= FMath::RadiansToDegrees(Raw.Direct.FindRef(Row.Bone, FVector::ZeroVector).Size()) > Angle + 1.e-4;
 			if (Angle > Row.Peak + 1.e-6 || (Angle > 0. && FMath::IsNearlyEqual(Angle, Row.Peak, 1.e-6) && Time < Row.PeakTime))
 			{
 				Row.Peak = Angle;
@@ -119,7 +129,7 @@ void FWcBoneHitPreview::Seek(double Seconds, USkeletalMeshComponent& Source, UPo
 	for (auto& Row : Readings)
 	{
 		if (Row.bMissing) continue;
-		const FVector Rotation = Rotations.FindRef(Row.Bone, FVector::ZeroVector);
+		const FVector Rotation = Rotations.Direct.FindRef(Row.Bone, FVector::ZeroVector);
 		Row.Current = FMath::RadiansToDegrees(Rotation.Size());
 		Row.bAtLimit = Row.bLimited && FMath::IsNearlyEqual(Row.Current, double(Limit), 1.e-4);
 		if (const auto* Joint = Joints.Find(Row.Bone))
@@ -127,7 +137,32 @@ void FWcBoneHitPreview::Seek(double Seconds, USkeletalMeshComponent& Source, UPo
 			Row.SignedRadians = FVector::DotProduct(Rotation, Joint->Axis);
 		}
 		const int32 Bone = Source.GetBoneIndex(Row.Bone);
-		const FQuat Original = Source.GetComponentSpaceTransforms()[Bone].GetRotation();
-		Row.InheritedPoseAngle = FMath::RadiansToDegrees(Original.AngularDistance(Output.GetComponentSpaceTransforms()[Bone].GetRotation()));
+		const auto PoseDelta = [&](int32 Index)
+		{
+			return (Output.GetComponentSpaceTransforms()[Index].GetRotation() *
+				Source.GetComponentSpaceTransforms()[Index].GetRotation().Inverse()).GetNormalized();
+		};
+		const int32 Parent = Source.GetSkeletalMeshAsset()->GetRefSkeleton().GetParentIndex(Bone);
+		const auto& Original = Source.GetComponentSpaceTransforms();
+		const auto& Result = Output.GetComponentSpaceTransforms();
+		const FVector End = Result[Bone].GetLocation();
+		Row.Displacement = FVector::Distance(Original[Bone].GetLocation(), End);
+		if (Parent != INDEX_NONE)
+		{
+			// Keep earlier corrections. Only undo the translation applied at this joint.
+			Row.ParentPoint = Result[Parent].GetLocation();
+			Row.UncorrectedPoint = Result[Parent].TransformPosition(Base[Bone].GetTranslation());
+			Row.CorrectionDistance = FVector::Distance(Row.UncorrectedPoint, End);
+			Row.BaseLength = FVector::Distance(Original[Parent].GetLocation(), Original[Bone].GetLocation());
+			Row.CurrentLength = FVector::Distance(Row.ParentPoint, End);
+			Row.LengthChange = Row.CurrentLength - Row.BaseLength;
+		}
+		const FQuat ParentDelta = Parent == INDEX_NONE ? FQuat::Identity : PoseDelta(Parent);
+		const FQuat Total = PoseDelta(Bone);
+		const FQuat Own = Rotation.IsNearlyZero() ? FQuat::Identity : FQuat(Rotation.GetSafeNormal(), Rotation.Size());
+		const FQuat Inherited = (Total * Own.Inverse()).GetNormalized();
+		Row.Inherited = FMath::RadiansToDegrees(Inherited.AngularDistance(FQuat::Identity));
+		Row.Compensation = FMath::RadiansToDegrees(ParentDelta.AngularDistance(Inherited));
+		Row.InheritedPoseAngle = FMath::RadiansToDegrees(Total.AngularDistance(FQuat::Identity));
 	}
 }

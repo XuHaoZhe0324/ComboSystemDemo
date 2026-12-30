@@ -32,6 +32,8 @@ public:
 	bool bShowAxes = false;
 	bool bShowAngles = false;
 	bool bShowAffected = true;
+	bool bShowInheritance = true;
+	bool bShowPosition = true;
 	void UpdateHit(const UWcBoneHitReactionConfig& Config, int32 Index, FName Bone, FVector Force, EHitImpact Impact);
 	void Scrub(double Seconds);
 	void HoldPeak(FName Bone = NAME_None);

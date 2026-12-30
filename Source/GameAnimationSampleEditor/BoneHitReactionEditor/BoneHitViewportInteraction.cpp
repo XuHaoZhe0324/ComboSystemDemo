@@ -95,6 +95,30 @@ struct FHitOverlay
 		if (Project(P, Pixel)) Canvas.DrawNGon(Pixel, Color.ToFColorSRGB(), 24, Radius);
 	}
 
+	void InheritanceMarker(FVector Joint, bool bLocked, FLinearColor Color, double SideOffset) const
+	{
+		FVector2D P;
+		if (!Project(Joint, P)) return;
+		const FVector2D C = P + FVector2D(SideOffset, -6.);
+		Stroke(P, C, Color, 1.f);
+		Canvas.DrawNGon(C, FColor(12, 32, 44), 24, 10.f);
+		if (bLocked)
+		{
+			Canvas.DrawTile(C.X - 5., C.Y - 1., 10., 7., 0., 0., 1., 1., Color, nullptr, false);
+			Stroke(C + FVector2D(-3., -1.), C + FVector2D(-3., -5.), Color, 2.f);
+			Stroke(C + FVector2D(-3., -5.), C + FVector2D(3., -5.), Color, 2.f);
+			Stroke(C + FVector2D(3., -5.), C + FVector2D(3., -1.), Color, 2.f);
+		}
+		else
+		{
+			for (double Side : {-6., 6.})
+			{
+				Stroke(C + FVector2D(Side, 0.), C + FVector2D(0., 6.), Color, 2.f);
+				Stroke(C + FVector2D(Side, 0.), C + FVector2D(0., -6.), Color, 2.f);
+			}
+		}
+	}
+
 	void Arrow(FVector Start, FVector End, FLinearColor Color, double Tip, float Width) const
 	{
 		FVector2D A, B;
@@ -195,6 +219,33 @@ void SBoneHitViewport::DrawOverlay(const FSceneView& View, FCanvas& Canvas)
 	{
 		Draw.Dot(Point, FLinearColor(.07f,.025f,.01f), 5.f);
 		Draw.Dot(Point, FLinearColor(1.f,.78f,.025f), 4.f);
+	}
+	if (bShowInheritance || bShowPosition)
+	{
+		const FLinearColor Orange(1.f,.4f,.04f);
+		for (const auto& Row : Preview.Readings)
+		{
+			if (!Row.bOverride || Row.bMissing) continue;
+			const FVector Joint = Result->GetBoneLocation(Row.Bone);
+			if (bShowPosition && Row.CorrectionDistance >= .005)
+			{
+				for (int32 I = 0; I < 10; I += 2)
+					Draw.Line(FMath::Lerp(Row.ParentPoint, Row.UncorrectedPoint, I / 10.),
+						FMath::Lerp(Row.ParentPoint, Row.UncorrectedPoint, (I + 1) / 10.), FLinearColor::White, 1.5f);
+				if (FMath::Abs(Row.LengthChange) >= .005)
+					Draw.Line(Row.ParentPoint, Joint, Row.LengthChange > 0. ? FLinearColor::Red : FLinearColor(.06f,.4f,1.f), 2.f);
+				Draw.Dot(Row.UncorrectedPoint, FLinearColor::White, 2.f);
+				Draw.Arrow(Row.UncorrectedPoint, Joint, Orange, 6., 2.f);
+			}
+			if (!bShowInheritance) continue;
+			if (Row.InheritWeight == 0.f && Row.PositionWeight == 0.f)
+				Draw.InheritanceMarker(Joint, true, FLinearColor::White, 24.);
+			else
+			{
+				if (Row.InheritWeight < 1.f) Draw.InheritanceMarker(Joint, Row.InheritWeight == 0.f, FLinearColor(.09f,.85f,1.f), 24.);
+				if (Row.PositionWeight < 1.f) Draw.InheritanceMarker(Joint, Row.PositionWeight == 0.f, Orange, -24.);
+			}
+		}
 	}
 }
 

@@ -148,6 +148,51 @@ bool FWcBoneHitEditorTest::RunTest(const FString& Parameters)
 		!Panel->CanAddBone(false) && !Panel->CanAddBone(true));
 	Tree.ClearSelection();
 	TestTrue(TEXT("Clear all highlights"), Tree.GetSelected().IsEmpty() && View->Selected.IsEmpty());
+	Panel->SelectRegion(2);
+	auto& Waist = Config->Regions[2];
+	Waist.Links = {{TEXT("spine_02"), 1.f}};
+	Config->MaxBoneAngle = 15.f;
+	Panel->Refresh();
+	View->HoldPeak();
+	const auto Spine3 = Tree.Nodes[Ref.FindBoneIndex(TEXT("spine_03"))];
+	const auto Spine4 = Tree.Nodes[Ref.FindBoneIndex(TEXT("spine_04"))];
+	Tree.Tree->SetSelection(Spine3);
+	Tree.Tree->SetItemSelection(Spine4, true);
+	Panel->SetInheritance(.5f);
+	if (!TestTrue(TEXT("Batch inheritance shows non-link controls"), Waist.InheritanceOverrides.Num() == 2 &&
+		P.Readings.Num() == 3 && Waist.Links.Num() == 1 && Panel->SelectedWeight().Get(0.f) == .5f)) return false;
+	const double WaistAngle = P.Readings[0].Current;
+	TestTrue(TEXT("Preview reads retained and compensated angles"), WaistAngle > 1. &&
+		FMath::IsNearlyEqual(P.Readings[1].Compensation, WaistAngle * .5, .001) &&
+		FMath::IsNearlyEqual(P.Readings[2].Inherited, WaistAngle * .25, .001));
+	Tree.Tree->SetSelection(Spine3);
+	Panel->SetInheritance(0.f);
+	TestTrue(TEXT("Block applies to descendants without changing source"), P.Readings[2].InheritedPoseAngle < .001 &&
+		FMath::IsNearlyEqual(P.Readings[1].Compensation, WaistAngle, .001));
+	Tree.Tree->SetItemSelection(Spine4, true);
+	TestFalse(TEXT("Mixed selection has no common value"), Panel->SelectedWeight().IsSet());
+	using EChannel = SBoneHitPanel::EChannel;
+	Panel->SetInheritance(.5f, EChannel::Position);
+	TestTrue(TEXT("Independent position edit across selection"), Panel->SelectedWeight(EChannel::Position).Get(0.f) == .5f &&
+		!Panel->SelectedWeight().IsSet() && Waist.InheritanceOverrides.Num() == 2);
+	TestTrue(TEXT("Preview reads half displacement and stretched segment"), P.Readings[1].Displacement > .01 &&
+		FMath::IsNearlyEqual(P.Readings[1].Displacement, P.Readings[1].CorrectionDistance, .001) &&
+		FMath::Abs(P.Readings[1].LengthChange) > .001);
+	const auto* WithRules = DuplicateObject<UWcBoneHitReactionConfig>(Config, GetTransientPackage());
+	TestTrue(TEXT("Overrides persist per region"), WithRules->Regions[2].GetInheritWeight(Spine3->Name) == 0.f &&
+		WithRules->Regions[2].GetInheritWeight(Spine4->Name) == .5f && WithRules->Regions[1].GetInheritWeight(Spine3->Name) == 1.f);
+	TestTrue(TEXT("Position rules serialize"), WithRules->Regions[2].GetInheritWeight(Spine3->Name, true) == .5f);
+	Panel->SetInheritance({}, EChannel::Position);
+	TestTrue(TEXT("Restore position leaves rotation overrides"), Waist.InheritanceOverrides.Num() == 2 &&
+		P.Readings[1].CorrectionDistance < .001 && P.Readings[1].Displacement > .01);
+	Panel->SetInheritance(0.f, EChannel::Both);
+	TestTrue(TEXT("Full lock pins the subtree"), P.Readings[2].Displacement < .001 && P.Readings[2].InheritedPoseAngle < .001);
+	View->Scrub(P.Duration);
+	TestTrue(TEXT("Compensation ends with the hit"), P.Readings[1].CorrectionDistance < .001);
+	Panel->SetInheritance({}, EChannel::Both);
+	TestTrue(TEXT("Restore removes rules without editing links"), Waist.InheritanceOverrides.IsEmpty() &&
+		P.Readings.Num() == 1 && Waist.Links[0].Weight == 1.f);
+	Tree.ClearSelection();
 	Tree.Tree->SetItemSelection(Item, true);
 	Config->PreviewMesh = Other;
 	Panel->Refresh();
